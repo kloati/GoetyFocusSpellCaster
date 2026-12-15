@@ -12,7 +12,7 @@
 ### 三种接入方式
 
 1. **直接使用聚晶袋**。在已有的 `Mob` 子类实现 `FocusCaster`，每个实体持有一份 `FocusSpellData` 和一个 `FocusBagHandler`。注册 `FocusCastGoal`，指定攻击目标，在服务端每刻调用一次 `getFocusCastState().tick()`。[基础示例](#bag) 包含保存和读取。
-2. **扩展施法逻辑**。继承 `FocusCastGoal`，按需要覆写选槽、视线、距离、法杖、时序、属性和冷却等方法。[自定义 Goal](#goal) 会优先使用第一个可用槽，并限制连发次数。
+2. **扩展施法逻辑**。构造 `FocusCastGoal` 时可直接设置时长、冷却、距离和法杖等参数。需要自定义选槽或按法术动态调整参数时可继承该类。[自定义 Goal](#goal) 会优先使用第一个可用槽，并限制连发次数。
 3. **完全控制施法时机**。接入已有的动作控制器时，实现 `GoetyFocusSpellCaster` 并保存一个 `FocusCast`。在动画关键帧执行 Goety 回调。如果生物通过自定义逻辑提供聚晶，可以省去聚晶袋。[动画示例](#animation) 展示手动引导和释放。
 
 为长袍、王冠和套装添加判定时，直接在实体上覆写与 Goety 同名的无参方法。`true` 强制通过，`false` 强制不通过，`null` 沿用原判断。只需覆写有需求的方法，详见[装备示例](#curios)。
@@ -29,7 +29,7 @@ Give a mob its own bag of foci and let it cast spells from Goety or an add-on. T
 ### Three ways to integrate
 
 1. **Use the default bag goal**. Implement `FocusCaster` in an existing `Mob` subclass. Give each instance a `FocusSpellData` and `FocusBagHandler`. Register `FocusCastGoal`, supply a target and call `getFocusCastState().tick()` once per server tick. See the [bag example](#bag) for persistence.
-2. **Customize the goal**. Subclass `FocusCastGoal` to tune selection, sight, range, wand, timing, stats or cooldowns. The [example goal](#goal) prioritizes the first eligible slot and limits the number of shots.
+2. **Customize the goal**. Configure timing, cooldowns, range and wand when constructing `FocusCastGoal`. Subclass it for custom selection or per-spell adjustments. The [example goal](#goal) prioritizes the first eligible slot and limits the number of shots.
 3. **Drive spells from animation**. Implement `GoetyFocusSpellCaster` and keep one `FocusCast` for the current action. Invoke Goety callbacks at keyframes. A custom focus source can work without a bag. See the [animation example](#animation).
 
 For robes, crowns and sets, override the matching no-argument method on the mob. Return `true` to grant the check, `false` to deny it or `null` to keep Goety's original behavior. Only override the checks you need. See the [equipment example](#curios).
@@ -52,6 +52,7 @@ Tested with official mappings, Goety 2.5.61.1 and Curios Forge 5.14.1+1.20.1. In
 | [FocusBagHandler](src/main/java/com/k1sak1/goetyfocusspellcaster/api/FocusBagHandler.java) · [FocusBagUtil](src/main/java/com/k1sak1/goetyfocusspellcaster/api/FocusBagUtil.java) | 容量、物品过滤、NBT、清空和掉落。 | Capacity, insertion filter, NBT, clearing and drops. |
 | [FocusCastState](src/main/java/com/k1sak1/goetyfocusspellcaster/api/FocusCastState.java) | 单个聚晶按物品类型共享冷却，另设公共冷却。 | Cooldowns shared by item type and a separate post-cast delay. |
 | [FocusCastGoal](src/main/java/com/k1sak1/goetyfocusspellcaster/goal/FocusCastGoal.java) | 在合适的槽位中随机轮换并执行一次施法。 | Shuffles eligible slots and drives a cast. |
+| [FocusCastSettings](src/main/java/com/k1sak1/goetyfocusspellcaster/goal/FocusCastSettings.java) | 为每个 Goal 独立配置时序、冷却、目标和特效。 | Per-goal timing, cooldowns, targeting and effects. |
 | [FocusCast](src/main/java/com/k1sak1/goetyfocusspellcaster/api/FocusCast.java) | 构建法杖，运行瞬发、定时、蓄力和吐息回调。 | Builds wands and runs instant, timed, charging and breath callbacks. |
 | [CurioOverrides](src/main/java/com/k1sak1/goetyfocusspellcaster/api/CurioOverrides.java) · [CurioCheck](src/main/java/com/k1sak1/goetyfocusspellcaster/api/CurioCheck.java) | 72 个同名判定、分组规则和虚拟饰品查询。 | 72 named checks, shared policies and virtual curio lookup. |
 | [FocusBagMenu](src/main/java/com/k1sak1/goetyfocusspellcaster/menu/FocusBagMenu.java) · [FocusBagScreen](src/main/java/com/k1sak1/goetyfocusspellcaster/client/FocusBagScreen.java) | 同步槽位和页码，复用 Goety 界面资源。 | Synchronizes slots and pages using Goety GUI assets. |
@@ -209,9 +210,36 @@ In Goety 2.5.61.1, `SummonSpell.NetherPower` calls `hasNetherRobe`. Return `Bool
 <a id="goal"></a>
 ### 4. 自定义施法 AI / Custom casting AI
 
-将基础示例的 `new FocusCastGoal(this)` 换成 `new BurstGoal(this)`。投射物每次释放时会调用 `onRelease()`。下例让生物在 3 到 18 格内施法，连发类法术最多释放三次，施法后等待 40 刻。时间均以游戏刻为单位，距离以方块为单位。
+每个 Goal 都有独立的 `FocusCastSettings`。把基础示例的 `registerGoals()` 换成下例即可延长持续施法，其他参数保持默认。示例中的 `2` 是 Minecraft Goal 优先级。时间使用游戏刻，距离使用方块。
 
-Replace `new FocusCastGoal(this)` in the bag example with `new BurstGoal(this)`. Each release triggers `onRelease()`. This goal casts at a range of 3 to 18 blocks, fires up to three shots for charging spells, and waits 40 ticks after each cast. Times use game ticks and distances use blocks.
+Each goal owns its own `FocusCastSettings`. Replace `registerGoals()` in the bag example with the following override to extend channeling while keeping other defaults. The first argument, `2`, is the Minecraft goal priority. Times are in game ticks and distances in blocks.
+
+```java
+@Override
+protected void registerGoals() {
+    super.registerGoals();
+    goalSelector.addGoal(2, new FocusCastGoal(this, settings -> settings
+            .channelTicks(240)
+            .focusCooldown(100)
+            .postCastCooldown(30)));
+}
+```
+
+| 参数 / Option | 取值与默认行为 | Values and defaults |
+| --- | --- | --- |
+| `channelTicks(n)` | 持续施法默认 **150 刻**，可设任意正整数。有限发数的法术按发数、间隔和前摇计算时长，并使用该值作为上限。 | Continuous spells last **150 ticks** by default. Any positive length works. Limited bursts use their shot count, interval and warmup, capped at this value. |
+| `castTicks(n)`, `releaseTick(n)` | 普通法术默认沿用 Goety 时长，最少 1 刻。释放刻从 1 开始，超过时长时取最后一刻。显式延长瞬发法术时也可指定出手时机。 | Non-charging spells use Goety's duration with a one-tick minimum. Release ticks start at 1 and clamp to the last tick. An extended instant spell can also have a custom release tick. |
+| `chargeWarmup(n)`, `shotInterval(n)` | 沿用法术的前摇和逐发间隔。两者均可设为 0。前摇结束当刻开始累计间隔，每刻最多释放一次。 | Uses the spell's warmup and per-shot interval. Both accept zero. Interval counting starts on the last warmup tick, with at most one release per tick. |
+| `maxShots(n)` | 正整数，默认不额外限次。达到上限后结束施法。目标失效或施法条件不满足也可提前结束。 | Positive shot limit. No extra limit by default. Invalid targets and failed conditions can end a cast earlier. |
+| `focusCooldown(n)` | 从开始施法计时，同一物品类型共享。默认普通法术使用 Goety 默认冷却，蓄力类使用其两倍。显式值不再翻倍，0 关闭。 | Starts when casting begins and is shared by item type. Defaults to the spell cooldown, doubled for charging spells. An explicit value is used directly. Zero disables this delay. |
+| `postCastCooldown(n)` | 从停止施法计时，对所有聚晶生效，默认 **20 刻**，0 关闭。两项冷却都结束后才能再次使用该聚晶。 | Applies to all foci from the end of a cast. Defaults to **20 ticks**. Zero disables this delay. Both timers must expire to reuse the same focus. |
+| `range(min, max)`, `requiresLineOfSight(flag)`, `trackTarget(flag)` | 起手距离包含两端，默认 0 到无限远。默认起手检查视线，施法中转向目标。 | Inclusive start distance, from zero to infinity by default. Checks sight on start and faces the target while casting by default. |
+| `flags(...)`, `staff(factory)` | 默认占用 `MOVE` 和 `LOOK`，空参数清除标记。工厂返回未装聚晶的法杖，默认黑暗魔杖。 | Defaults to `MOVE` and `LOOK`. An empty argument list clears the flags. Supply a wand with an empty focus slot. The default is a dark wand. |
+| `particles(flag)`, `prepareSound(volume, pitch)` | 默认调用 `useParticle`，准备音量和音调均为 1。音量为 0 时静音，音调必须大于 0。法术内部自带的特效由法术控制。 | Calls `useParticle` by default. Preparation volume and pitch default to 1. Zero volume mutes the cue. Pitch must be positive. Spells control their own additional effects. |
+
+例如上面的持续法术若施满 240 刻，100 刻的聚晶冷却已在施法期间结束，停手后只需等待 30 刻。要按聚晶动态修改规则，可以继承 Goal。覆写方法返回的值优先，调用 `super` 可读取已有配置。下例优先使用第一个可用槽，并将连发限制在三次以内。
+
+In this example the 100-tick focus cooldown expires during a full 240-tick channel. Only the 30-tick global delay remains afterwards. For per-spell rules, subclass the goal. Overrides take precedence and can call `super` to read the configured behavior. This example selects the first eligible slot and limits a burst to three shots.
 
 ```java
 import com.k1sak1.goetyfocusspellcaster.api.FocusCaster;
@@ -220,18 +248,12 @@ import java.util.List;
 
 public final class BurstGoal extends FocusCastGoal {
     public BurstGoal(FocusCaster caster) {
-        super(caster);
+        super(caster, settings -> settings.range(3, 18).channelTicks(60)
+                .chargeWarmup(8).shotInterval(4).maxShots(3)
+                .focusCooldown(80).postCastCooldown(40));
     }
 
     @Override protected int selectSlot(List<Integer> ready) { return ready.get(0); }
-    @Override protected double minRange() { return 3; }
-    @Override protected double maxRange() { return 18; }
-    @Override protected int chargeWarmup() { return 8; }
-    @Override protected int shotInterval(int shotsFired) { return 4; }
-    @Override protected int maxShots() { return 3; }
-    @Override protected int maxChannelTicks() { return 60; }
-    @Override protected int focusCooldown() { return 80; }
-    @Override protected int postCastCooldown() { return 40; }
 }
 ```
 
@@ -247,9 +269,9 @@ public final class BurstGoal extends FocusCastGoal {
 | `canContinueCasting`, `lookAtTarget`, `playPrepareSound` | 默认持续校验法术条件，面向目标并在开始时播放准备音效。 | Rechecks conditions, faces the target and plays the preparation sound on start. |
 | `onCastStart`, `onRelease`, `onCastStop`, `tickCast` | 控制动画与每次出手。完全接管每刻逻辑时避免重复调用默认施法。 | Trigger animation and per-shot events. If replacing the tick logic, avoid invoking a spell twice. |
 
-默认 Goal 占用 `MOVE`、`LOOK`，可在子类构造器调用 `setFlags` 修改。具体法术可能要求玩家、资源或特定环境，请过滤不适合的聚晶。需要同步动画时，在 `setFocusCasting(boolean)` 与 `setCurrentSpellName(String)` 中写入自己的 `SynchedEntityData`。虚拟法杖和计时器属于运行时状态。如果生物覆写 `getUseItem()` 等方法且绕过父类，请自行返回施法中的虚拟法杖与剩余时间。
+具体法术可能要求玩家、资源或特定环境，请过滤不适合的聚晶。需要同步动画时，在 `setFocusCasting(boolean)` 与 `setCurrentSpellName(String)` 中写入自己的 `SynchedEntityData`。虚拟法杖和计时器属于运行时状态。如果生物覆写 `getUseItem()` 等方法且绕过父类，请自行返回施法中的虚拟法杖与剩余时间。
 
-The default flags are `MOVE` and `LOOK`. Change them with `setFlags` in your subclass constructor. Some spells require a player, resources or environmental conditions. Filter them for your mob. For client animation, connect `setFocusCasting(boolean)` and `setCurrentSpellName(String)` to your own `SynchedEntityData`. The virtual wand and timers are runtime state. Mobs that bypass superclass item-use methods must return their active virtual wand and remaining ticks themselves.
+Some spells require a player, resources or environmental conditions. Filter them for your mob. For client animation, connect `setFocusCasting(boolean)` and `setCurrentSpellName(String)` to your own `SynchedEntityData`. The virtual wand and timers are runtime state. Mobs that bypass superclass item-use methods must return their active virtual wand and remaining ticks themselves.
 
 <a id="animation"></a>
 ### 5. 动画命中帧 / Animation impact frames

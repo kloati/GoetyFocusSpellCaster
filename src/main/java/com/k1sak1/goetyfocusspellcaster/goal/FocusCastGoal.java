@@ -20,12 +20,13 @@ import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.EnumSet;
 import java.util.List;
+import java.util.function.Consumer;
 
 public class FocusCastGoal extends Goal {
     protected final Mob mob;
     protected final FocusCaster caster;
+    protected final FocusCastSettings settings = new FocusCastSettings();
     protected ItemStack focus = ItemStack.EMPTY;
     protected ItemStack wand = ItemStack.EMPTY;
     protected ISpell spell;
@@ -35,9 +36,14 @@ public class FocusCastGoal extends Goal {
     protected int duration;
 
     public FocusCastGoal(FocusCaster caster) {
+        this(caster, settings -> {});
+    }
+
+    public FocusCastGoal(FocusCaster caster, Consumer<FocusCastSettings> configure) {
         this.caster = caster;
         this.mob = caster.casterMob();
-        setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+        configure.accept(settings);
+        setFlags(settings.goalFlags());
     }
 
     @Override
@@ -73,11 +79,11 @@ public class FocusCastGoal extends Goal {
                 && (!requiresLineOfSight() || mob.hasLineOfSight(target));
     }
 
-    protected double minRange() { return 0.0D; }
+    protected double minRange() { return settings.minRange(); }
 
-    protected double maxRange() { return Double.POSITIVE_INFINITY; }
+    protected double maxRange() { return settings.maxRange(); }
 
-    protected boolean requiresLineOfSight() { return true; }
+    protected boolean requiresLineOfSight() { return settings.requiresLineOfSight(); }
 
     protected boolean canUseFocus(int slot, ItemStack stack, ISpell candidate) {
         return caster.isFocusAllowed(stack) && caster.getFocusCastState().getFocusCooldown(stack) <= 0
@@ -130,15 +136,15 @@ public class FocusCastGoal extends Goal {
 
     protected void playPrepareSound() {
         SoundEvent sound = spell.CastingSound(mob);
-        if (sound != null) {
-            mob.playSound(sound, 1.0F, 1.0F);
+        if (sound != null && settings.volume() > 0) {
+            mob.playSound(sound, settings.volume(), settings.pitch());
         }
     }
 
     @Override
     public void tick() {
         FocusSpellData data = caster.getSpellData();
-        if (mob.getTarget() != null) lookAtTarget(mob.getTarget());
+        if (settings.trackTarget() && mob.getTarget() != null) lookAtTarget(mob.getTarget());
         if (cast != null) tickCast(stats(false));
         data.setRemaining(data.spellUseTimeRemaining - 1);
     }
@@ -148,25 +154,25 @@ public class FocusCastGoal extends Goal {
     }
 
     protected void tickCast(SpellStat stats) {
-        if (cast.tickAt(stats, releaseTick(), chargeWarmup(), shotInterval(cast.shots()))) {
+        if (cast.tickAt(stats, releaseTick(), chargeWarmup(), shotInterval(cast.shots()), settings.particles())) {
             onRelease();
         }
     }
 
     protected int releaseTick() {
-        return spell instanceof IChargingSpell || spell.castDuration(mob, wand) <= 0 ? 1 : duration - 1;
+        return spell instanceof IChargingSpell ? 1 : settings.releaseTick(spell, mob, wand, duration);
     }
 
     protected int shotInterval(int shotsFired) {
-        return spell instanceof IChargingSpell charging ? charging.Cooldown(mob, wand, shotsFired) : 0;
+        return spell instanceof IChargingSpell charging ? settings.shotInterval(charging, mob, wand, shotsFired) : 0;
     }
 
     protected int maxShots() {
-        return Integer.MAX_VALUE;
+        return settings.maxShots();
     }
 
     protected int maxChannelTicks() {
-        return FocusCast.MAX_CHANNEL_TICKS;
+        return settings.channelTicks();
     }
 
     protected void onRelease() {}
@@ -192,27 +198,31 @@ public class FocusCastGoal extends Goal {
     }
 
     protected ItemStack staff() {
-        return new ItemStack(ModItems.DARK_WAND.get());
+        return settings.staffOr(() -> new ItemStack(ModItems.DARK_WAND.get()));
     }
 
     protected int castDuration() {
         if (spell instanceof IChargingSpell charging) {
-            if (charging.everCharge()) return maxChannelTicks();
-            return FocusCast.channelDuration(charging.shotsNumber(mob, wand), shotInterval(0), chargeWarmup(), maxChannelTicks());
+            return channelDuration(charging, chargeWarmup());
         }
-        return Math.max(1, spell.castDuration(mob, wand));
+        return settings.castTicks(spell, mob, wand);
+    }
+
+    protected int channelDuration(IChargingSpell charging, int warmup) {
+        if (charging.everCharge()) return maxChannelTicks();
+        return FocusCast.channelDuration(charging.shotsNumber(mob, wand), shotInterval(0), warmup, maxChannelTicks());
     }
 
     protected int chargeWarmup() {
-        return spell instanceof IChargingSpell charging ? charging.castUp(mob, wand) : 0;
+        return spell instanceof IChargingSpell charging ? settings.chargeWarmup(charging, mob, wand) : 0;
     }
 
     protected int focusCooldown() {
-        return FocusCast.cooldown(spell);
+        return settings.focusCooldown(spell);
     }
 
     protected int postCastCooldown() {
-        return 20;
+        return settings.postCastCooldown();
     }
 
     protected SpellStat stats(boolean stopping) {

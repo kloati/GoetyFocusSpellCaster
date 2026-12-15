@@ -14,7 +14,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.items.IItemHandler;
 
 public final class FocusCast {
-    public static final int MAX_CHANNEL_TICKS = 150;
+    public static final int DEFAULT_CHANNEL_TICKS = 150;
+    public static final int MAX_CHANNEL_TICKS = DEFAULT_CHANNEL_TICKS;
 
     private final Mob mob;
     private final ISpell spell;
@@ -104,6 +105,10 @@ public final class FocusCast {
     }
 
     public boolean tickAt(SpellStat stats, int releaseTick, int warmup, int interval) {
+        return tickAt(stats, releaseTick, warmup, interval, true);
+    }
+
+    public boolean tickAt(SpellStat stats, int releaseTick, int warmup, int interval, boolean particles) {
         if (stopped || !(mob.level() instanceof ServerLevel)) return false;
         use(stats);
         boolean release = spell instanceof IChargingSpell
@@ -113,7 +118,7 @@ public final class FocusCast {
             shotTimer = 0;
             fire(stats);
         }
-        spell.useParticle(mob.level(), mob, wand);
+        if (particles) spell.useParticle(mob.level(), mob, wand);
         return release;
     }
 

@@ -45,10 +45,12 @@ public class FocusCastState {
     }
 
     public void setFocusCooldown(ItemStack stack, int ticks) {
-        if (stack.isEmpty() || ticks <= 0) {
-            return;
+        if (stack.isEmpty()) return;
+        if (ticks <= 0) {
+            this.focusCooldowns.remove(stack.getItem());
+        } else {
+            this.focusCooldowns.put(stack.getItem(), ticks);
         }
-        this.focusCooldowns.put(stack.getItem(), ticks);
     }
 
     public void clear() {
