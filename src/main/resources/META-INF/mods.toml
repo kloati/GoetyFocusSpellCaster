@@ -1,0 +1,40 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+issueTrackerURL="https://github.com/kloati/GoetyFocusSpellCaster/issues"
+
+[[mods]]
+modId="goetyfocusspellcaster"
+version="${file.jarVersion}"
+displayName="Goety Focus Spell Caster"
+authors="Team k1sak1"
+description='''An API for mobs to cast Goety spells using their own foci and custom AI.
+让生物通过自身的聚晶和自定义 AI 施放诡厄巫法法术的开发接口。'''
+
+[[dependencies.goetyfocusspellcaster]]
+modId="forge"
+mandatory=true
+versionRange="[47.3.22,48)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.goetyfocusspellcaster]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.20.2)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.goetyfocusspellcaster]]
+modId="goety"
+mandatory=true
+versionRange="[2.5.61.1,)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.goetyfocusspellcaster]]
+modId="curios"
+mandatory=true
+versionRange="[5,6)"
+ordering="AFTER"
+side="BOTH"
