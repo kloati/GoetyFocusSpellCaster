@@ -64,9 +64,9 @@ Tested with official mappings, Goety 2.5.61.1 and Curios Forge 5.14.1+1.20.1. In
 <a id="dependency"></a>
 ### 1. ForgeGradle 与 JarJar / ForgeGradle and JarJar
 
-将 `goetyfocusspellcaster-26.12.jar` 放进项目的 `libs/`。普通依赖保留 `implementation` 即可。内置分发时同时启用 JarJar，发布 `jarJar` 对应的重混淆成品。
+将 `goetyfocusspellcaster-26.12.jar` 放进项目的 `libs/`。示例使用 26.12 构建。JarJar 和 Forge 的运行时版本范围均为 `[26.12,)`，包含 26.12 和所有更高版本。普通依赖保留 `implementation` 即可。内置分发时同时启用 JarJar，发布 `jarJar` 对应的重混淆成品。
 
-Place `goetyfocusspellcaster-26.12.jar` in `libs/`. Keep the `implementation` line for a normal dependency. To embed it, enable JarJar as well and distribute its reobfuscated artifact.
+Place `goetyfocusspellcaster-26.12.jar` in `libs/`. This example builds against 26.12. Both JarJar and Forge use `[26.12,)` at runtime, accepting 26.12 and all later versions. Keep the `implementation` line for a normal dependency. To embed it, enable JarJar as well and distribute its reobfuscated artifact.
 
 ```groovy
 repositories {
@@ -78,7 +78,7 @@ dependencies {
     def caster = 'com.k1sak1:goetyfocusspellcaster:26.12'
     implementation fg.deobf(caster)
     jarJar(caster) {
-        jarJar.ranged(it, '[26.12,27)')
+        jarJar.ranged(it, '[26.12,)')
         transitive = false
     }
 }
@@ -97,7 +97,7 @@ Replace `examplemod` with your mod ID in the consumer's `META-INF/mods.toml`.
 [[dependencies.examplemod]]
 modId="goetyfocusspellcaster"
 mandatory=true
-versionRange="[26.12,27)"
+versionRange="[26.12,)"
 ordering="AFTER"
 side="BOTH"
 ```
